@@ -1082,6 +1082,9 @@ function renderResumoTab() {
         <button type="button" class="btn btn-gold btn-block" data-action="open-new-game">
           🔄 Iniciar Novo Jogo
         </button>
+        <button type="button" class="btn btn-secondary btn-block" data-action="open-install-guide">
+          📲 Instalar App no Celular (Android / iPhone)
+        </button>
         <button type="button" class="btn btn-secondary btn-block" data-action="copy-summary">
           📋 Copiar Resumo do Leilão
         </button>
@@ -1281,6 +1284,85 @@ function openEditPlayerModal(playerId) {
         <button type="submit" class="btn btn-primary" style="flex:1">Salvar</button>
       </div>
     </form>
+  `);
+}
+
+function isIosDevice() {
+  const ua = navigator.userAgent || '';
+  return (
+    /iphone|ipad|ipod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+function isStandaloneMode() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isIosInAppOrNonSafari() {
+  const ua = navigator.userAgent || '';
+  return isIosDevice() && /CriOS|FxiOS|EdgiOS|WhatsApp|Instagram|FBAN|FBAV|Line/i.test(ua);
+}
+
+function openInstallGuideModal() {
+  const ios = isIosDevice();
+  const nonSafariIos = isIosInAppOrNonSafari();
+  const shareSvg = `<span class="ios-inline-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span>`;
+  const plusSvg = `<span class="ios-inline-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></span>`;
+
+  openModal(`
+    <div class="modal-header">
+      <h3>📲 Instalar LeilãoApp</h3>
+      <button type="button" class="modal-close" data-close-modal>✕</button>
+    </div>
+
+    ${
+      ios
+        ? `
+      <p class="section-subtitle">No iPhone e iPad, a Apple não mostra um botão automático — a instalação é feita direto pelo menu de compartilhamento do <strong>Safari</strong>:</p>
+      ${
+        nonSafariIos
+          ? `<div class="ios-warning" style="margin-bottom:12px;">
+              <strong>Atenção:</strong> parece que você abriu este link fora do Safari (ex.: WhatsApp, Instagram ou Chrome). Toque em <strong>Abrir no Safari</strong> primeiro para ver a opção de instalar!
+            </div>`
+          : ''
+      }
+      <div class="ios-steps">
+        <div class="ios-step">
+          <span class="ios-step-num">1</span>
+          <div class="ios-step-text">Abra este site no <strong>Safari</strong> e toque no botão <strong>Compartilhar</strong> ${shareSvg} na barra inferior (ou no menu <strong>•••</strong> em iOS mais recentes).</div>
+        </div>
+        <div class="ios-step">
+          <span class="ios-step-num">2</span>
+          <div class="ios-step-text">Role a lista para baixo e toque em <strong>Adicionar à Tela de Início</strong> ${plusSvg}.</div>
+        </div>
+        <div class="ios-step">
+          <span class="ios-step-num">3</span>
+          <div class="ios-step-text">Deixe a opção <strong>Abrir como App da Web</strong> ativada (se aparecer) e toque em <strong>Adicionar</strong> no canto superior direito.</div>
+        </div>
+      </div>
+    `
+        : `
+      <p class="section-subtitle">Instale o <strong>LeilãoApp</strong> como aplicativo em tela cheia com funcionamento offline:</p>
+      <div class="ios-steps">
+        <div class="ios-step">
+          <span class="ios-step-num">1</span>
+          <div class="ios-step-text"><strong>Android (Chrome):</strong> toque no menu <strong>⋮</strong> (canto superior direito) e escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.</div>
+        </div>
+        <div class="ios-step">
+          <span class="ios-step-num">2</span>
+          <div class="ios-step-text"><strong>iPhone / iPad (Safari):</strong> toque em <strong>Compartilhar</strong> ${shareSvg} → role para baixo → <strong>Adicionar à Tela de Início</strong> ${plusSvg} → <strong>Adicionar</strong>.</div>
+        </div>
+      </div>
+    `
+    }
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary btn-block" data-close-modal>Entendi</button>
+    </div>
   `);
 }
 
@@ -1636,6 +1718,14 @@ els.main.addEventListener('click', async (e) => {
       openNewGameModal();
       break;
     }
+    case 'open-install-guide': {
+      if (ui.deferredInstallPrompt) {
+        els.btnInstallPwa.click();
+      } else {
+        openInstallGuideModal();
+      }
+      break;
+    }
     case 'pick-emoji': {
       ui.newItemEmoji = target.dataset.emoji;
       els.main.querySelectorAll('.emoji-btn').forEach((b) => {
@@ -1911,14 +2001,17 @@ function setupPwa() {
   });
 
   els.btnInstallPwa.addEventListener('click', async () => {
-    if (!ui.deferredInstallPrompt) return;
-    ui.deferredInstallPrompt.prompt();
-    const { outcome } = await ui.deferredInstallPrompt.userChoice;
-    ui.deferredInstallPrompt = null;
-    els.btnInstallPwa.classList.add('hidden');
-    if (outcome === 'accepted') {
-      showToast('Aplicativo instalado com sucesso!', 'success');
+    if (ui.deferredInstallPrompt) {
+      ui.deferredInstallPrompt.prompt();
+      const { outcome } = await ui.deferredInstallPrompt.userChoice;
+      ui.deferredInstallPrompt = null;
+      els.btnInstallPwa.classList.add('hidden');
+      if (outcome === 'accepted') {
+        showToast('Aplicativo instalado com sucesso!', 'success');
+      }
+      return;
     }
+    openInstallGuideModal();
   });
 
   window.addEventListener('appinstalled', () => {
@@ -1926,16 +2019,22 @@ function setupPwa() {
     ui.deferredInstallPrompt = null;
   });
 
-  // iOS Safari Standalone Hint
-  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isStandalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.navigator.standalone === true;
+  // iOS Safari Standalone Hint & Topbar Install Button
+  const isIos = isIosDevice();
+  const isStandalone = isStandaloneMode();
   const dismissed = localStorage.getItem('leilao_ios_hint_dismissed') === '1';
 
-  if (isIos && !isStandalone && !dismissed) {
-    els.iosInstallBanner.classList.remove('hidden');
+  if (isIos && !isStandalone) {
+    els.btnInstallPwa.classList.remove('hidden');
+    if (!dismissed) {
+      els.iosInstallBanner.classList.remove('hidden');
+    }
   }
+
+  els.iosInstallBanner.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-dismiss-ios')) return;
+    openInstallGuideModal();
+  });
 
   els.btnDismissIos.addEventListener('click', () => {
     els.iosInstallBanner.classList.add('hidden');
